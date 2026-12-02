@@ -222,6 +222,23 @@ kbd { background: #fff; color: #111; border-radius: 6px; padding: 1px 6px; font-
 .tac-top h2 { margin: 0; }
 .tac-top .btn { width: auto; }
 
+/* ---------- Tam ekran ---------- */
+.fs-btn { position: fixed; z-index: 30; top: calc(10px + var(--safe-t)); right: calc(10px + var(--safe-r)); display: flex; align-items: center; gap: 6px;
+  height: 44px; padding: 0 14px; border-radius: 12px; background: rgba(10, 18, 34, 0.8); border: 1px solid var(--line); font-weight: 900; font-size: 14px; color: #fff; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35); }
+.fs-btn .fs-ico { font-size: 20px; line-height: 1; }
+.fs-btn:active { transform: scale(0.95); }
+body.in-game .fs-btn { right: calc(62px + var(--safe-r)); top: calc(8px + var(--safe-t)); padding: 0 12px; }
+body.in-game .fs-btn .fs-txt { display: none; }
+body.is-fs .fs-btn .fs-txt { display: none; }
+body.has-fs:not(.in-game) .top { padding-right: 140px; }
+body.has-fs:not(.in-game) .menu { padding-top: 56px; }
+#fs-hint { position: fixed; inset: 0; z-index: 40; background: rgba(5, 12, 24, 0.85); display: grid; place-items: center; padding: 20px; }
+#fs-hint .panel { max-width: 380px; background: var(--bg2); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5); }
+#fs-hint h2 { margin: 0 0 10px; font-size: 20px; }
+#fs-hint p, #fs-hint li { line-height: 1.5; font-size: 15px; }
+#fs-hint ol { padding-left: 20px; margin: 10px 0 18px; display: grid; gap: 6px; }
+.ios-share { display: inline-block; border: 1.5px solid #8ab4ff; color: #8ab4ff; border-radius: 6px; padding: 0 5px; font-size: 13px; }
+
 /* ---------- Online ---------- */
 .online .btn.big { margin-bottom: 16px; }
 .online.center { text-align: center; padding-top: 6vh; }

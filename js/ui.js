@@ -628,6 +628,56 @@
     bind({ back: menu });
   }
 
+  // ---------------- Tam ekran (tek tuş) ----------------
+  const de = document.documentElement;
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const canFS = () => !!(de.requestFullscreen || de.webkitRequestFullscreen);
+  const isStandalone = () => (window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches) || navigator.standalone === true;
+  const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  function updateFsBtn() {
+    const btn = $('#btn-fs'), on = !!fsEl();
+    // Ana ekrandan açıldıysa zaten tam ekran: buton gerekmez
+    btn.hidden = isStandalone() || (!canFS() && !isIOS());
+    btn.querySelector('.fs-ico').textContent = on ? '🗗' : '⛶';
+    btn.querySelector('.fs-txt').textContent = on ? 'Küçült' : 'Tam Ekran';
+    btn.setAttribute('aria-label', on ? 'Tam ekrandan çık' : 'Tam ekran');
+    document.body.classList.toggle('is-fs', on);
+    if (on) $('#fs-hint').hidden = true;
+    document.body.classList.toggle('has-fs', !btn.hidden);
+  }
+  async function enterFullscreen() {
+    try {
+      let p;
+      if (de.requestFullscreen) p = de.requestFullscreen({ navigationUI: 'hide' });
+      else if (de.webkitRequestFullscreen) p = de.webkitRequestFullscreen();
+      else return false;
+      // Bazı tarayıcılar isteğe hiç cevap vermiyor: 2 sn içinde açılmazsa başarısız say
+      await Promise.race([Promise.resolve(p), new Promise((res) => setTimeout(res, 2000))]);
+      if (!fsEl()) return false;
+      if (document.body.classList.contains('in-game') && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {});
+      return true;
+    } catch (e) { return false; }
+  }
+  function showFsHint() {
+    const ios = isIOS(), box = $('#fs-hint');
+    box.querySelector('p').innerHTML = ios
+      ? "iPhone'da tarayıcı oyunları tam ekran açmaya izin vermiyor. Bunun yerine oyunu <b>ana ekrana ekleyin</b>, uygulama gibi tam ekran açılır:"
+      : 'Tarayıcınız tam ekrana izin vermedi. Oyunu <b>ana ekrana ekleyin</b>, uygulama gibi tam ekran açılır:';
+    box.querySelector('ol').innerHTML = ios
+      ? '<li>Safari\'nin altındaki <b>Paylaş</b> düğmesine dokunun <span class="ios-share">⬆︎</span></li><li><b>“Ana Ekrana Ekle”</b> seçeneğine dokunun</li><li>Sağ üstte <b>Ekle</b>\'ye basın</li><li>Oyunu ana ekrandaki <b>Gol Ligi</b> simgesinden açın</li>'
+      : '<li>Tarayıcının sağ üstündeki <b>⋮</b> menüsüne dokunun</li><li><b>“Ana ekrana ekle”</b> veya <b>“Uygulamayı yükle”</b> seçeneğine dokunun</li><li><b>Ekle / Yükle</b>\'ye basın</li><li>Oyunu ana ekrandaki <b>Gol Ligi</b> simgesinden açın</li>';
+    box.hidden = false;
+  }
+  $('#btn-fs').addEventListener('click', async () => {
+    if (fsEl()) { (document.exitFullscreen || document.webkitExitFullscreen).call(document); return; }
+    const ok = canFS() && (await enterFullscreen());
+    if (!ok) showFsHint();
+  });
+  $('#fs-hint-ok').addEventListener('click', () => { $('#fs-hint').hidden = true; });
+  document.addEventListener('fullscreenchange', updateFsBtn);
+  document.addEventListener('webkitfullscreenchange', updateFsBtn);
+  updateFsBtn();
+
   // ---------------- Başlat ----------------
   GOL.Input.bindTouch();
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
