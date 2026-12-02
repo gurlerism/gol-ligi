@@ -21,6 +21,9 @@ Türkiye Süper Ligi ile başlar; yapı diğer ligleri eklemeye hazırdır.
 - Açılmazsa: Windows Güvenlik Duvarı'nda Node.js'e "Özel/Genel ağ" izni verildiğinden emin olun.
 
 ### B) İnternette, her yerden — kalıcı adres (ücretsiz)
+**Canlı site: https://gol-ligi.onrender.com** (GitHub: `gurlerism/gol-ligi`, Render otomatik yayın açık:
+GitHub'a gönderilen her değişiklik birkaç dakikada siteye yansır.)
+
 Render.com ile oyun ve online sunucu tek adreste yayınlanır (ör. `https://gol-ligi.onrender.com`):
 1. [github.com](https://github.com) hesabı açın, yeni bir **private** depo oluşturun ve `gol-ligi` klasörünün içeriğini yükleyin
    (`node_modules` klasörü hariç; GitHub sitesinde "Add file → Upload files" ile sürükle-bırak yeterli).

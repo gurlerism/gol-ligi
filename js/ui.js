@@ -70,6 +70,8 @@
   // Aynı Wi-Fi'daki diğer cihazların gireceği güncel adresi menüde göster
   async function showLanAddress() {
     if (!/^https?:$/.test(location.protocol)) return;
+    // Sadece evdeki sunucudan açıldığında göster (internetteki sitede gereksiz)
+    if (!/^(localhost|127\.|192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname)) return;
     try {
       const r = await fetch('lan', { cache: 'no-store' }); if (!r.ok) return;
       const d = await r.json(), el = $('#lan');
