@@ -1,0 +1,11 @@
+# Render.com için tek tıkla yayın ayarı (Blueprint)
+# Oyun dosyaları + online sunucu aynı adreste çalışır: https://<isim>.onrender.com
+services:
+  - type: web
+    name: gol-ligi
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true

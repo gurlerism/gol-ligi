@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#0b1a2e">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="Gol Ligi — çocuklar ve gençler için basit ama profesyonel hissiyatlı futbol oyunu.">
+  <title>Gol Ligi</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main id="screen"></main>
+
+  <div id="game" hidden>
+    <canvas id="cv"></canvas>
+
+    <div class="hud">
+      <div class="scorebar">
+        <div class="sb-team"><span id="sb-hb"></span><span id="sb-hn">EV</span></div>
+        <div class="sb-score"><span id="sb-hs">0</span><i>-</i><span id="sb-as">0</span></div>
+        <div class="sb-team"><span id="sb-an">DEP</span><span id="sb-ab"></span></div>
+        <div class="sb-clock" id="sb-clock">00:00</div>
+      </div>
+      <div id="ticker"></div>
+      <button id="btn-pause" class="icon-btn" aria-label="Duraklat">❚❚</button>
+    </div>
+
+    <div id="banner"><h2></h2><p></p></div>
+
+    <div id="touch">
+      <div id="joy-zone"></div>
+      <div id="joy-base"><div id="joy-knob"></div></div>
+      <div class="tbtns">
+        <button data-btn="sprint" class="tb tb-sprint" id="tb-sprint">KOŞ</button>
+        <button data-btn="pass" class="tb tb-pass" id="tb-pass">PAS</button>
+        <button data-btn="shoot" class="tb tb-shoot" id="tb-shoot">ŞUT</button>
+      </div>
+    </div>
+
+    <div id="pause" hidden>
+      <div class="panel">
+        <h2>Duraklatıldı</h2>
+        <button class="btn primary" id="p-resume">▶ Devam Et</button>
+        <button class="btn" id="p-tactics">📋 Taktik Değiştir</button>
+        <button class="btn" id="p-restart">🔁 Yeniden Başlat</button>
+        <button class="btn" id="p-sound">🔊 Ses Açık</button>
+        <button class="btn ghost" id="p-quit">Maçtan Çık</button>
+      </div>
+    </div>
+
+    <div id="tactics" hidden>
+      <div class="tac-panel">
+        <div class="tac-top"><h2>📋 Taktik</h2><button class="btn primary" id="tactics-close">✔ Tamam</button></div>
+        <div id="tactics-box"></div>
+      </div>
+    </div>
+
+    <div id="rotate"><div class="phone">📱</div><p>Daha iyi oynamak için telefonunu <b>yan çevir</b></p></div>
+  </div>
+
+  <noscript>Bu oyunu oynamak için JavaScript'i açın.</noscript>
+
+  <script src="js/data.js"></script>
+  <script src="js/squads.js"></script>
+  <script src="js/tactics.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/net.js"></script>
+  <script src="js/engine.js"></script>
+  <script src="js/ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,16 @@
+{
+  "name": "gol-ligi",
+  "version": "0.2.0",
+  "description": "Gol Ligi — çocuklar ve gençler için futbol oyunu (online sunucu dahil)",
+  "private": true,
+  "main": "server/server.js",
+  "scripts": {
+    "start": "node server/server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

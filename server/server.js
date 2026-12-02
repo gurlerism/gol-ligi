@@ -1,0 +1,112 @@
+/*
+ * GOL LİGİ — Online oyun sunucusu
+ * - Oyun dosyalarını sunar (http://ADRES:PORT)
+ * - WebSocket ile 2 kişilik odaları yönetir (4 harfli oda kodu)
+ * - Mesajları sadece iki oyuncu arasında aktarır; kişisel veri tutmaz, sohbet yoktur.
+ *
+ * Çalıştırma:  npm install   sonra   npm start      (varsayılan port 8080, PORT ortam değişkeniyle değişir)
+ */
+'use strict';
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { WebSocketServer } = require('ws');
+
+const PORT = Number(process.env.PORT) || 8080;
+const ROOT = path.resolve(__dirname, '..');
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.md': 'text/markdown; charset=utf-8' };
+
+// ---------- Statik dosya sunucusu ----------
+const server = http.createServer((req, res) => {
+  let p;
+  try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end(); }
+  if (p === '/') p = '/index.html';
+  if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + rooms.size); }
+  if (p === '/lan') { // Aynı Wi-Fi'daki cihazların gireceği adresler (menüde gösterilir)
+    res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    return res.end(JSON.stringify({ port: PORT, urls: lanUrls() }));
+  }
+  const file = path.resolve(ROOT, '.' + p);
+  const blocked = !file.startsWith(ROOT + path.sep) || /[\\/](server|node_modules)[\\/]/.test(file.slice(ROOT.length)) || /package(-lock)?\.json$/.test(file);
+  if (blocked) { res.writeHead(404); return res.end('Bulunamadı'); }
+  fs.readFile(file, (err, data) => {
+    if (err) { res.writeHead(404); return res.end('Bulunamadı'); }
+    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
+    res.end(data);
+  });
+});
+
+// ---------- Odalar ----------
+const rooms = new Map(); // kod -> { host, guest, created }
+const ALPHA = 'ABCDEFGHJKLMNPRSTUVYZ23456789';
+function newCode() {
+  for (let i = 0; i < 1000; i++) {
+    let c = ''; for (let j = 0; j < 4; j++) c += ALPHA[Math.floor(Math.random() * ALPHA.length)];
+    if (!rooms.has(c)) return c;
+  }
+  return null;
+}
+function send(ws, obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+function leave(ws) {
+  const code = ws.room; if (!code) return;
+  ws.room = null;
+  const r = rooms.get(code); if (!r) return;
+  const other = r.host === ws ? r.guest : r.host;
+  rooms.delete(code);
+  if (other) { other.room = null; send(other, { t: 'peer-left' }); }
+}
+
+const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+wss.on('connection', (ws) => {
+  ws.alive = true; ws.room = null;
+  ws.on('pong', () => { ws.alive = true; });
+  ws.on('message', (raw) => {
+    let m; try { m = JSON.parse(raw); } catch (e) { return; }
+    if (!m || typeof m.t !== 'string') return;
+    if (m.t === 'create') {
+      leave(ws);
+      const code = newCode(); if (!code) return send(ws, { t: 'error', msg: 'Sunucu dolu, biraz sonra dene.' });
+      rooms.set(code, { host: ws, guest: null, created: Date.now() });
+      ws.room = code; ws.role = 'host';
+      return send(ws, { t: 'created', code });
+    }
+    if (m.t === 'join') {
+      leave(ws);
+      const code = String(m.code || '').toUpperCase().trim();
+      const r = rooms.get(code);
+      if (!r) return send(ws, { t: 'error', msg: 'Bu kodla bir oda bulunamadı.' });
+      if (r.guest) return send(ws, { t: 'error', msg: 'Bu oda dolu.' });
+      r.guest = ws; ws.room = code; ws.role = 'guest';
+      send(ws, { t: 'joined', code });
+      return send(r.host, { t: 'peer-joined' });
+    }
+    if (m.t === 'leave') return leave(ws);
+    // Diğer tüm mesajlar odadaki arkadaşa aktarılır
+    const r = ws.room && rooms.get(ws.room); if (!r) return;
+    const other = r.host === ws ? r.guest : r.host;
+    if (other && other.readyState === 1) other.send(typeof raw === 'string' ? raw : raw.toString());
+  });
+  ws.on('close', () => leave(ws));
+  ws.on('error', () => leave(ws));
+});
+
+// Kopan bağlantıları ve 2 saatten eski boş odaları temizle
+setInterval(() => {
+  for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); }
+  const now = Date.now();
+  for (const [code, r] of rooms) if (!r.guest && now - r.created > 2 * 3600 * 1000) { rooms.delete(code); }
+}, 15000);
+
+function lanUrls() {
+  const out = [], nets = require('os').networkInterfaces();
+  for (const list of Object.values(nets)) for (const n of list || []) {
+    if ((n.family === 'IPv4' || n.family === 4) && !n.internal && !n.address.startsWith('169.254')) out.push(`http://${n.address}:${PORT}`);
+  }
+  return out;
+}
+
+server.listen(PORT, () => {
+  console.log(`Gol Ligi sunucusu çalışıyor:  http://localhost:${PORT}`);
+  for (const u of lanUrls()) console.log(`Aynı Wi-Fi'daki telefon/bilgisayarlar için:  ${u}`);
+  console.log('Not: Wi-Fi değişirse adres de değişir; güncel adres oyunun ana menüsünde yazar.');
+});
