@@ -55,7 +55,8 @@ katılan oyuncu sadece tuşlarını yollar. Sunucu yalnızca iki oyuncu arasınd
 ## Özellikler
 
 - 11'e 11 maç, kamera topu takip eder, mini harita
-- 2026-27 Süper Lig (18), Premier Lig (20) ve La Liga (20): gerçek ilk 11'ler ve forma numaraları, teknik direktörler (`js/squads.js`, `js/data.js`)
+- 6 lig, 114 takım (2026-27): Süper Lig (18), Premier Lig (20), La Liga (20), Bundesliga (18), Serie A (20), Ligue 1 (18).
+  Gerçek ilk 11'ler, forma numaraları ve teknik direktörler (`js/squads.js`, `js/data.js`; Aralık 2026 itibarıyla)
 - Teknik Direktör ekranı: 5 diziliş, oyun anlayışı, pres, defans çizgisi, pas stili, genişlik, 7 hazır taktik; maç içinde değiştirilebilir (`js/tactics.js`)
 - Online 1'e 1 (oda kodu ile), rövanş
 - Pas, şut (basılı tut = güç, yön = köşeye nişan), tek vuruş, kafa vuruşu, top kapma, koşma
