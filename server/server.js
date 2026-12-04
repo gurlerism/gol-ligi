@@ -60,7 +60,9 @@ const server = http.createServer((req, res) => {
   try { f = getFile(file); } catch (e) { f = null; }
   if (!f) { res.writeHead(404); return res.end('Bulunamadı'); }
   const headers = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
-  if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); return res.end(); }
+  // Önbellekteki dosya aynıysa tekrar gönderme (Cloudflare bazen başına W/ ekliyor)
+  const inm = (req.headers['if-none-match'] || '').split(',').map((s) => s.trim().replace(/^W\//, ''));
+  if (inm.includes(f.etag)) { res.writeHead(304, headers); return res.end(); }
   const gzipOk = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
   if (gzipOk) headers['Content-Encoding'] = 'gzip';
   const body = gzipOk ? f.gz : f.raw;
