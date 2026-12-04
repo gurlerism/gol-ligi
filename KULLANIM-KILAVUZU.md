@@ -87,7 +87,7 @@ Her futbolcunun forma numarası üstünde, ismi altında yazar. Spiker de olayla
 ### 🔄 Oyuncu değişikliği
 - Maç Ayarları'nda **Oyuncu Değişikliği Hakkı** seç: 3, 5 (varsayılan) veya kapalı.
 - Maç sırasında **❚❚ → 🔄 Oyuncu Değişikliği**: önce sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun, **Değiştir**'e bas.
-- Her takımın 7 yedeği var (1 kaleci, 2 defans, 2 orta saha, 2 forvet). Kaleci sadece yedek kaleciyle değişir; oyundan çıkan oyuncu geri giremez.
+- Her takımın 7 gerçek yedeği var (1 kaleci, 2 defans, 2 orta saha, 2 forvet; 2026-27 kadrolarından). Kaleci sadece yedek kaleciyle değişir; oyundan çıkan oyuncu geri giremez.
 - Bilgisayar takımı da 55. dakikadan sonra yorulan oyuncularını değiştirir.
 
 ## 5. Kurallar ve duran toplar

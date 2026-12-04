@@ -1,6 +1,6 @@
 /* Çevrimdışı oynama için basit önbellek (yalnızca http/https üzerinden çalışır) */
 const CACHE = 'gol-ligi-v3';
-const FILES = ['./', './index.html', './css/style.css', './js/data.js', './js/squads.js', './js/tactics.js', './js/audio.js', './js/input.js', './js/net.js', './js/engine.js', './js/ui.js', './manifest.json', './icon.svg'];
+const FILES = ['./', './index.html', './css/style.css', './js/data.js', './js/squads.js', './js/benches.js', './js/tactics.js', './js/audio.js', './js/input.js', './js/net.js', './js/engine.js', './js/ui.js', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES))); self.skipWaiting(); });
 self.addEventListener('activate', (e) => {

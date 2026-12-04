@@ -194,15 +194,24 @@
   // Gerçek yedekler GOL.BENCH[takimId] = [['İsim', no, 'GK|DEF|MID|FWD'], ...] ile verilebilir; yoksa kurgusal isimler.
   const BENCH_ROLES = ['GK', 'DEF', 'DEF', 'MID', 'MID', 'FWD', 'FWD'];
   GOL.benchOf = function (team) {
-    const real = (GOL.BENCH || {})[team.id];
-    if (Array.isArray(real) && real.length) return real.map((e) => ({ name: e[0], num: e[1], role: e[2] || 'MID' }));
     const xi = GOL.squadOf(team);
     const usedNums = new Set(xi.map((p) => p.num)), usedNames = new Set(xi.map((p) => p.name));
+    // Gerçek yedekler (js/benches.js); ilk 11 ile çakışanlar atlanır, eksik kalan mevkiler kurgusal oyuncuyla tamamlanır
+    const real = ((GOL.BENCH || {})[team.id] || [])
+      .map((e) => ({ name: e[0], num: e[1], role: e[2] || 'MID' }))
+      .filter((b) => !usedNums.has(b.num) && !usedNames.has(b.name) && (usedNums.add(b.num), usedNames.add(b.name), true));
+    if (real.length >= 7) return real.slice(0, 7);
+    const need = BENCH_ROLES.slice();
+    for (const b of real) { const k = need.indexOf(b.role); if (k >= 0) need.splice(k, 1); }
+    if (real.length) return real.concat(fakeBench(team, need, usedNums, usedNames));
+    return fakeBench(team, BENCH_ROLES, usedNums, usedNames);
+  };
+  function fakeBench(team, roles, usedNums, usedNames) {
     const nums = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 33, 35, 38, 44, 77, 88, 99].filter((n) => !usedNums.has(n));
     const gkNums = [12, 13, 23, 31, 33, 35, 40, 41, 50, 99].filter((n) => !usedNums.has(n));
     let seed = hash(team.id + 'yedek');
     const out = [];
-    BENCH_ROLES.forEach((role) => {
+    roles.forEach((role) => {
       let n;
       do { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed + 0x9e3779b9) >>> 0; n = SURNAMES[seed % SURNAMES.length]; } while (usedNames.has(n));
       usedNames.add(n);

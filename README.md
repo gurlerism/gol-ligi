@@ -76,6 +76,7 @@ gol-ligi/
 ├── css/style.css     Tasarım (menüler, HUD, dokunmatik butonlar)
 ├── js/data.js        Ligler, takımlar, teknik direktörler  ← yeni lig buraya eklenir
 ├── js/squads.js      İlk 11'ler ve forma numaraları  ← her sezon/ara transferde güncellenir
+├── js/benches.js     Yedek kulübeleri (7 oyuncu)
 ├── js/tactics.js     Dizilişler ve taktik seçenekleri
 ├── js/engine.js      Maç motoru: fizik, yapay zeka, kaleci, ofsayt, çizim
 ├── js/input.js       Klavye / gamepad / dokunmatik
