@@ -46,13 +46,15 @@
 
   // Online maçta arkadaşın tuşlarını oyun motoruna veren giriş kaynağı
   GOL.RemoteInput = function () {
-    const st = { mx: 0, my: 0, sprint: false, held: false }, latch = { pass: false, shoot: false };
+    const st = { mx: 0, my: 0, sprint: false, held: false, at: 0 }, latch = { pass: false, shoot: false };
     return {
       feed(m) {
-        st.mx = +m.mx || 0; st.my = +m.my || 0; st.sprint = !!m.s; st.held = !!m.sh;
+        st.mx = +m.mx || 0; st.my = +m.my || 0; st.sprint = !!m.s; st.held = !!m.sh; st.at = performance.now();
         if (m.pp) latch.pass = true; if (m.sp) latch.shoot = true;
       },
       poll() {
+        // Arkadaştan 1 sn haber gelmezse (bağlantı takıldı) tuşları bırakılmış say
+        if (st.at && performance.now() - st.at > 1000) { st.mx = st.my = 0; st.sprint = st.held = false; }
         const o = { mx: st.mx, my: st.my, sprint: st.sprint, passPressed: latch.pass, shootPressed: latch.shoot, shootHeld: st.held || latch.shoot, pause: false };
         latch.pass = latch.shoot = false;
         return o;

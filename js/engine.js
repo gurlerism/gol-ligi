@@ -265,7 +265,7 @@
           break;
       }
       this.updateCamera(dt);
-      if (this.role === 'host' && ++this.netTick % 2 === 0) this.sendSnap();
+      if (this.role === 'host' && ++this.netTick % 3 === 0) this.sendSnap();
     }
 
     checkClock() {
@@ -287,32 +287,38 @@
     }
 
     // ---------- online: durum paketi ----------
+    // Paket küçültme: konumlar desimetre cinsinden tam sayı (52.37 m -> 524), gereksiz alanlar gönderilmez.
+    // Saniyede 20 paket (motor 60 Hz çalışır, arkadaşın ekranı aradaki kareleri yumuşatır).
     sendSnap() {
       if (!this.o.net) return;
-      const b = this.ball, p = [];
-      for (const q of this.all) p.push(r2(q.x), r2(q.y), r2(q.face), q.diving > 0 ? q.diveDir : 0);
+      const b = this.ball, p = [], d = (v) => Math.round(v * 10);
+      for (const q of this.all) p.push(d(q.x), d(q.y), d(q.face), q.diving > 0 ? q.diveDir : 0);
       const r = this.restart;
-      this.o.net.send({
+      const s = {
         t: 's', tm: Math.round(this.time), st: this.state, sc: [this.teams[0].score, this.teams[1].score], p,
-        b: [r2(b.x), r2(b.y), r2(b.z), r2(b.spin), b.hands ? 1 : 0, b.owner ? b.owner.team.side : -1],
+        b: [d(b.x), d(b.y), d(b.z), Math.round((b.spin % 4.18879) * 100), b.hands ? 1 : 0, b.owner ? b.owner.team.side : -1],
         c: this.teams.map((t) => (t.human && t.human.controlled ? t.human.controlled.gi : -1)),
-        ch: this.teams.map((t) => (t.human ? r2(t.human.charge) : -1)),
-        ol: this.offLine ? [r2(this.offLine.x), r2(this.offLine.px), r2(this.offLine.py), r2(this.offLine.t)] : 0,
-        r: r && this.state === 'restart' ? [r.team.side, r.taker.gi, r2(r.x), r2(r.y), r.type] : 0,
-        ev: this.outbox,
-      });
+        ch: this.teams.map((t) => (t.human ? Math.round(t.human.charge * 100) : -100)),
+      };
+      if (this.offLine) s.ol = [d(this.offLine.x), d(this.offLine.px), d(this.offLine.py), d(this.offLine.t)];
+      if (r && this.state === 'restart') s.r = [r.team.side, r.taker.gi, d(r.x), d(r.y), r.type];
+      if (this.outbox.length) s.ev = this.outbox;
+      this.o.net.send(s);
       this.outbox = [];
     }
 
     applySnap(s) {
       const now = performance.now();
+      // tam sayıları metreye geri çevir
+      s.p = s.p.map((v, i) => (i % 4 === 3 ? v : v / 10));
+      s.b = [s.b[0] / 10, s.b[1] / 10, s.b[2] / 10, s.b[3] / 100, s.b[4], s.b[5]];
       this.snapPrev = this.snapCur || s; this.snapCur = s;
-      this.snapInt = clamp(now - (this.snapAt || now - 33), 16, 120); this.snapAt = now;
+      this.snapInt = clamp(now - (this.snapAt || now - 50), 16, 150); this.snapAt = now;
       this.time = s.tm; this.state = s.st;
       this.teams[0].score = s.sc[0]; this.teams[1].score = s.sc[1];
-      this.teams.forEach((t, i) => { if (t.human) { t.human.controlled = s.c[i] >= 0 ? this.all[s.c[i]] : null; t.human.charge = s.ch[i]; } });
-      this.offLine = s.ol ? { x: s.ol[0], px: s.ol[1], py: s.ol[2], t: s.ol[3] } : null;
-      this.restart = s.r ? { team: this.teams[s.r[0]], taker: this.all[s.r[1]], x: s.r[2], y: s.r[3], type: s.r[4] } : null;
+      this.teams.forEach((t, i) => { if (t.human) { t.human.controlled = s.c[i] >= 0 ? this.all[s.c[i]] : null; t.human.charge = s.ch[i] / 100; } });
+      this.offLine = s.ol ? { x: s.ol[0] / 10, px: s.ol[1] / 10, py: s.ol[2] / 10, t: s.ol[3] / 10 } : null;
+      this.restart = s.r ? { team: this.teams[s.r[0]], taker: this.all[s.r[1]], x: s.r[2] / 10, y: s.r[3] / 10, type: s.r[4] } : null;
       this.ball.hands = !!s.b[4]; this.ownerSide = s.b[5];
       for (const ev of s.ev || []) this.playEvent(ev);
     }
@@ -320,7 +326,16 @@
     guestUpdate(dt) {
       const inp = this.o.input.poll();
       if (inp.pause && !this.ended) this.setPaused(!this.paused);
-      if (this.o.net && !this.ended) this.o.net.send({ t: 'i', mx: r2(inp.mx), my: r2(inp.my), s: inp.sprint ? 1 : 0, pp: inp.passPressed ? 1 : 0, sp: inp.shootPressed ? 1 : 0, sh: inp.shootHeld ? 1 : 0 });
+      // Tuşları sadece değişince (veya 4 kez/sn "hâlâ buradayım" olarak) gönder: 60 paket/sn yerine çoğu an 0-10
+      if (this.o.net && !this.ended) {
+        const mx = Math.round(inp.mx * 10) / 10, my = Math.round(inp.my * 10) / 10;
+        const key = mx + ',' + my + ',' + (inp.sprint ? 1 : 0) + ',' + (inp.shootHeld ? 1 : 0);
+        const now = performance.now();
+        if (key !== this.lastInKey || inp.passPressed || inp.shootPressed || now - (this.lastInAt || 0) > 250) {
+          this.lastInKey = key; this.lastInAt = now;
+          this.o.net.send({ t: 'i', mx, my, s: inp.sprint ? 1 : 0, pp: inp.passPressed ? 1 : 0, sp: inp.shootPressed ? 1 : 0, sh: inp.shootHeld ? 1 : 0 });
+        }
+      }
       this.updateParticles(dt);
       const A = this.snapPrev, B = this.snapCur;
       if (B) {

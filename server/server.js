@@ -10,30 +10,63 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
+const zlib = require('zlib');
+const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 
 const PORT = Number(process.env.PORT) || 8080;
 const ROOT = path.resolve(__dirname, '..');
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.md': 'text/markdown; charset=utf-8' };
 
+// Aşırı yük sınırları (ücretsiz sunucu çökmesin diye: sınır aşılınca yeni gelenlere "dolu" denir)
+const MAX_CONN = Number(process.env.MAX_CONN) || 600;   // aynı anda açık online bağlantı
+const MAX_ROOMS = Number(process.env.MAX_ROOMS) || 300; // aynı anda oda
+const MAX_MSG_PER_SEC = 90;                             // bir oyuncunun saniyede gönderebileceği mesaj
+
 // ---------- Statik dosya sunucusu ----------
+// Dosyalar bir kez okunup bellekte (hazır sıkıştırılmış halde) tutulur; değişmeyen dosya tekrar gönderilmez (304).
+const cache = new Map(); // dosya -> { mtime, raw, gz, etag, type }
+function getFile(file) {
+  let st;
+  try { st = fs.statSync(file); } catch (e) { return null; }
+  if (!st.isFile()) return null;
+  const c = cache.get(file);
+  if (c && c.mtime === st.mtimeMs) return c;
+  const raw = fs.readFileSync(file);
+  const type = TYPES[path.extname(file)] || 'application/octet-stream';
+  const zippable = /text|json|svg|javascript/.test(type);
+  const entry = {
+    mtime: st.mtimeMs, raw, type,
+    gz: zippable ? zlib.gzipSync(raw, { level: 9 }) : null,
+    etag: '"' + crypto.createHash('sha1').update(raw).digest('base64').slice(0, 16) + '"',
+  };
+  cache.set(file, entry);
+  return entry;
+}
+
 const server = http.createServer((req, res) => {
   let p;
   try { p = decodeURIComponent(new URL(req.url, 'http://x').pathname); } catch (e) { res.writeHead(400); return res.end(); }
   if (p === '/') p = '/index.html';
-  if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain' }); return res.end('ok ' + rooms.size); }
+  if (p === '/health') { res.writeHead(200, { 'Content-Type': 'text/plain', 'Cache-Control': 'no-store' }); return res.end(`ok rooms=${rooms.size} conn=${wss.clients.size}`); }
   if (p === '/lan') { // Aynı Wi-Fi'daki cihazların gireceği adresler (menüde gösterilir)
     res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     return res.end(JSON.stringify({ port: PORT, urls: lanUrls() }));
   }
   const file = path.resolve(ROOT, '.' + p);
-  const blocked = !file.startsWith(ROOT + path.sep) || /[\\/](server|node_modules)[\\/]/.test(file.slice(ROOT.length)) || /package(-lock)?\.json$/.test(file);
+  const blocked = !file.startsWith(ROOT + path.sep) || /[\\/](server|node_modules|\.git)[\\/]/.test(file.slice(ROOT.length)) || /package(-lock)?\.json$/.test(file);
   if (blocked) { res.writeHead(404); return res.end('Bulunamadı'); }
-  fs.readFile(file, (err, data) => {
-    if (err) { res.writeHead(404); return res.end('Bulunamadı'); }
-    res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache' });
-    res.end(data);
-  });
+  let f;
+  try { f = getFile(file); } catch (e) { f = null; }
+  if (!f) { res.writeHead(404); return res.end('Bulunamadı'); }
+  const headers = { 'Content-Type': f.type, 'Cache-Control': 'no-cache', ETag: f.etag, Vary: 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === f.etag) { res.writeHead(304, headers); return res.end(); }
+  const gzipOk = f.gz && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
+  if (gzipOk) headers['Content-Encoding'] = 'gzip';
+  const body = gzipOk ? f.gz : f.raw;
+  headers['Content-Length'] = body.length;
+  res.writeHead(200, headers);
+  res.end(req.method === 'HEAD' ? undefined : body);
 });
 
 // ---------- Odalar ----------
@@ -56,15 +89,35 @@ function leave(ws) {
   if (other) { other.room = null; send(other, { t: 'peer-left' }); }
 }
 
-const wss = new WebSocketServer({ server, maxPayload: 64 * 1024 });
+const wss = new WebSocketServer({ server, maxPayload: 32 * 1024, perMessageDeflate: false });
+const CONTROL = new Set(['create', 'join', 'leave']);
 wss.on('connection', (ws) => {
-  ws.alive = true; ws.room = null;
+  if (wss.clients.size > MAX_CONN) { // kapasite dolu: kibarca reddet
+    send(ws, { t: 'error', msg: 'Sunucu şu an çok yoğun. Birkaç dakika sonra tekrar dene.' });
+    return ws.close();
+  }
+  ws.alive = true; ws.room = null; ws.win = 0; ws.cnt = 0;
   ws.on('pong', () => { ws.alive = true; });
-  ws.on('message', (raw) => {
+  ws.on('message', (raw, isBinary) => {
+    if (isBinary) return;
+    // Mesaj yağmuruna karşı: saniyede MAX_MSG_PER_SEC üstü mesajlar yok sayılır
+    const now = Date.now();
+    if (now - ws.win >= 1000) { ws.win = now; ws.cnt = 0; }
+    if (++ws.cnt > MAX_MSG_PER_SEC) return;
+    // Hızlı yol: maç mesajları ({"t":"s"...}, {"t":"i"...}) açılıp okunmadan doğrudan arkadaşa aktarılır
+    const head = raw.toString('utf8', 0, 16);
+    const mt = head.startsWith('{"t":"') ? head.slice(6, head.indexOf('"', 6)) : '';
+    if (mt && !CONTROL.has(mt)) {
+      const r = ws.room && rooms.get(ws.room); if (!r) return;
+      const other = r.host === ws ? r.guest : r.host;
+      if (other && other.readyState === 1 && other.bufferedAmount < 256 * 1024) other.send(raw, { binary: false });
+      return;
+    }
     let m; try { m = JSON.parse(raw); } catch (e) { return; }
     if (!m || typeof m.t !== 'string') return;
     if (m.t === 'create') {
       leave(ws);
+      if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'error', msg: 'Şu an çok fazla maç oynanıyor. Birkaç dakika sonra tekrar dene.' });
       const code = newCode(); if (!code) return send(ws, { t: 'error', msg: 'Sunucu dolu, biraz sonra dene.' });
       rooms.set(code, { host: ws, guest: null, created: Date.now() });
       ws.room = code; ws.role = 'host';
@@ -81,10 +134,6 @@ wss.on('connection', (ws) => {
       return send(r.host, { t: 'peer-joined' });
     }
     if (m.t === 'leave') return leave(ws);
-    // Diğer tüm mesajlar odadaki arkadaşa aktarılır
-    const r = ws.room && rooms.get(ws.room); if (!r) return;
-    const other = r.host === ws ? r.guest : r.host;
-    if (other && other.readyState === 1) other.send(typeof raw === 'string' ? raw : raw.toString());
   });
   ws.on('close', () => leave(ws));
   ws.on('error', () => leave(ws));
