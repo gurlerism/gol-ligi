@@ -190,6 +190,31 @@
 
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
+  // Yedek kulübesi: 7 oyuncu (1 kaleci, 2 defans, 2 orta saha, 2 forvet) -> [{name, num, role}]
+  // Gerçek yedekler GOL.BENCH[takimId] = [['İsim', no, 'GK|DEF|MID|FWD'], ...] ile verilebilir; yoksa kurgusal isimler.
+  const BENCH_ROLES = ['GK', 'DEF', 'DEF', 'MID', 'MID', 'FWD', 'FWD'];
+  GOL.benchOf = function (team) {
+    const real = (GOL.BENCH || {})[team.id];
+    if (Array.isArray(real) && real.length) return real.map((e) => ({ name: e[0], num: e[1], role: e[2] || 'MID' }));
+    const xi = GOL.squadOf(team);
+    const usedNums = new Set(xi.map((p) => p.num)), usedNames = new Set(xi.map((p) => p.name));
+    const nums = [12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 33, 35, 38, 44, 77, 88, 99].filter((n) => !usedNums.has(n));
+    const gkNums = [12, 13, 23, 31, 33, 35, 40, 41, 50, 99].filter((n) => !usedNums.has(n));
+    let seed = hash(team.id + 'yedek');
+    const out = [];
+    BENCH_ROLES.forEach((role) => {
+      let n;
+      do { seed = Math.imul(seed ^ (seed >>> 15), 2246822507) >>> 0; seed = (seed + 0x9e3779b9) >>> 0; n = SURNAMES[seed % SURNAMES.length]; } while (usedNames.has(n));
+      usedNames.add(n);
+      const pool = role === 'GK' && gkNums.length ? gkNums : nums;
+      const num = pool.shift();
+      const i2 = nums.indexOf(num); if (i2 >= 0) nums.splice(i2, 1);
+      const i3 = gkNums.indexOf(num); if (i3 >= 0) gkNums.splice(i3, 1);
+      out.push({ name: n, num, role });
+    });
+    return out;
+  };
+
   // Takımın 11 kişilik kadrosunu [{name, num}] olarak döndürür
   GOL.squadOf = function (team) {
     const real = (GOL.SQUADS || {})[team.id];

@@ -16,9 +16,9 @@
   const PR = 0.8, GRAV = 9.81, RUN = 6.3;
 
   const DIFF = {
-    easy:   { id: 'easy',   react: 0.75, tackle: 0.14, acc: 0.45, aiGk: -0.18, myGk: 0.10,  speed: 0.90, aware: 0.55, userTackle: 0.75 },
-    normal: { id: 'normal', react: 0.45, tackle: 0.26, acc: 0.72, aiGk: -0.04, myGk: 0.0,   speed: 0.97, aware: 0.75, userTackle: 0.60 },
-    hard:   { id: 'hard',   react: 0.25, tackle: 0.40, acc: 0.86, aiGk: 0.06,  myGk: -0.05, speed: 1.04, aware: 0.92, userTackle: 0.50 },
+    easy:   { id: 'easy',   react: 0.75, tackle: 0.20, acc: 0.45, aiGk: -0.18, myGk: 0.10,  speed: 0.90, aware: 0.55, userTackle: 0.75 },
+    normal: { id: 'normal', react: 0.45, tackle: 0.34, acc: 0.72, aiGk: -0.04, myGk: 0.0,   speed: 0.97, aware: 0.75, userTackle: 0.60 },
+    hard:   { id: 'hard',   react: 0.25, tackle: 0.48, acc: 0.86, aiGk: 0.06,  myGk: -0.05, speed: 1.04, aware: 0.92, userTackle: 0.50 },
   };
 
   // 4-4-2 dizilişi (x: kendi kale çizgisinden uzaklık)
@@ -113,10 +113,90 @@
           x: 0, y: 0, vx: 0, vy: 0, face: 0, tx: 0, ty: 0, ws: 0,
           kickLock: 0, tackleCD: rand(0, 1), stun: 0, decT: rand(0, 0.5), aware: true, awareT: rand(0, 3), overshoot: 2,
           holdT: 0, planT: 0, diving: 0, diveDir: 1, dash: 0, tackleDone: false, anim: Math.random() * 10,
+          stamina: 1, ballSprintT: 0, sprintLock: 0, inAt: 0,
         });
       });
       t.gk = t.players[0];
+      // Yedek kulübesi ve oyuncu değişikliği hakkı
+      t.bench = (GOL.benchOf ? GOL.benchOf(data) : []).map((b) => Object.assign({ used: false, out: false }, b));
+      t.subsLeft = this.o.subs == null ? 5 : this.o.subs;
+      t.subsMax = t.subsLeft; t.nextAiSub = 0;
       return t;
+    }
+
+    // ---------- yorulma ----------
+    // Kondisyon 0..1: depar (hızlı koşu) enerji harcar, yürüyüş/durma enerji toplar.
+    // Maç ilerledikçe oyuncunun ulaşabileceği en yüksek kondisyon düşer: yorulan oyuncuyu değiştirmek işe yarar.
+    fatigue(p, dt, sprinting, withBall) {
+      if (p.isGK) { p.stamina = Math.min(1, p.stamina + dt * 0.02); return; }
+      const played = clamp((this.time - p.inAt) / 5400, 0, 1), cap = 1 - 0.32 * played;
+      const sp = Math.hypot(p.vx, p.vy);
+      if (sprinting) p.stamina -= dt * (withBall ? 0.07 : 0.05);
+      else if (sp > RUN * 0.6) p.stamina -= dt * 0.004;
+      else p.stamina += dt * 0.035;
+      p.stamina = clamp(p.stamina, 0, cap);
+    }
+    fatigueMul(p) { return 0.78 + 0.22 * p.stamina; }
+
+    // Topla hızlı koşu en fazla 3 sn: sonra 1.5 sn depar yapılamaz (top kaptırmadan tüm sahayı geçmeyi engeller)
+    canSprint(p, wants, withBall, dt) {
+      if (!wants) { p.ballSprintT = 0; return false; }
+      if (p.sprintLock > 0 || p.stamina < 0.12) return false;
+      if (withBall) {
+        p.ballSprintT += dt;
+        if (p.ballSprintT > 3) {
+          p.ballSprintT = 0; p.sprintLock = 1.5;
+          if (p.team.human && this.isCtrl(p)) this.hint(p.team, `${p.name} yoruldu! Topla en fazla 3 saniye hızlı koşabilirsin.`);
+          return false;
+        }
+      } else p.ballSprintT = 0;
+      return true;
+    }
+
+    // ---------- oyuncu değişikliği ----------
+    canSub(side, i, bi) {
+      const t = this.teams[side], p = t.players[i], bn = t.bench[bi];
+      if (!p || !bn || t.subsLeft <= 0 || bn.used || bn.out) return false;
+      return (bn.role === 'GK') === p.isGK; // kaleci sadece kaleciyle değişir
+    }
+    applySub(side, i, bi) {
+      const t = this.teams[side], p = t.players[i], bn = t.bench[bi];
+      if (!p || !bn || bn.used) return null;
+      const outP = { name: p.name, num: p.num };
+      const rr = t.data.rating, roleR = p.isGK ? rr.gk : p.role === 'DEF' ? rr.def : p.role === 'MID' ? rr.mid : rr.att;
+      p.name = bn.name; p.num = bn.num; p.rating = roleR - 2; p.stamina = 1; p.inAt = this.time; p.ballSprintT = 0; p.sprintLock = 0;
+      bn.used = true; t.bench.push({ name: outP.name, num: outP.num, role: p.isGK ? 'GK' : p.role, used: true, out: true });
+      t.subsLeft = Math.max(0, t.subsLeft - 1);
+      return outP;
+    }
+    substitute(side, i, bi) {
+      if (!this.canSub(side, i, bi)) return false;
+      const t = this.teams[side], bn = t.bench[bi], outP = this.applySub(side, i, bi);
+      if (!outP) return false;
+      const min = Math.min(90, Math.floor(this.time / 60) + 1);
+      this.banner('🔄 DEĞİŞİKLİK', `${t.data.short}: ${outP.num} ${outP.name} çıktı · ${bn.num} ${bn.name} girdi`, 'small');
+      this.say(`${min}' ${t.data.short} oyuncu değişikliği: ${bn.name} oyunda, ${outP.name} kenara geldi.`);
+      this.emit(['u', side, i, bi]);
+      return true;
+    }
+    // Arayüzden (yerel, kurucu veya katılan oyuncu)
+    userSub(i, bi) {
+      const side = this.localSide;
+      if (!this.canSub(side, i, bi)) return false;
+      if (this.role === 'guest') { this.o.net && this.o.net.send({ t: 'sub', i, b: bi }); this.applySub(side, i, bi); return true; }
+      return this.substitute(side, i, bi);
+    }
+    // Bilgisayar takımı: 55. dakikadan sonra yorulan oyuncuyu değiştirir
+    aiSubs() {
+      for (const t of this.teams) {
+        if (t.human || t.subsLeft <= 0 || this.time < 55 * 60 || this.time < t.nextAiSub) continue;
+        let worst = null;
+        for (const p of t.players) if (!p.isGK && p.stamina < 0.5 && (!worst || p.stamina < worst.stamina)) worst = p;
+        if (!worst) continue;
+        let bi = t.bench.findIndex((b) => !b.used && !b.out && b.role === worst.role);
+        if (bi < 0) bi = t.bench.findIndex((b) => !b.used && !b.out && b.role !== 'GK');
+        if (bi >= 0 && this.substitute(t.side, worst.i, bi)) t.nextAiSub = this.time + 8 * 60;
+      }
     }
 
     // Maç içinde taktik değişikliği (teknik direktör)
@@ -179,6 +259,7 @@
       else if (k === 's') this.hud.say(ev[1]);
       else if (k === 'a' && this.audio[ev[1]]) this.audio[ev[1]](ev[2] == null ? undefined : ev[2]);
       else if (k === 'g') { this.hud.goal(ev[1]); this.confetti(this.teams[ev[1]].kit); }
+      else if (k === 'u') this.applySub(ev[1], ev[2], ev[3]); // oyuncu değişikliği (zaten yapıldıysa bir şey olmaz)
       else if (k === 'e' && !this.ended) { this.ended = true; const res = ev[1]; res.userSide = this.localSide; this.o.onEnd && this.o.onEnd(res); }
     }
 
@@ -223,6 +304,7 @@
         case 'play':
           this.time += dt * this.rate;
           if (b.owner) b.owner.team.stats.poss += dt;
+          this.aiSubs();
           for (const t of this.humans()) this.autoSwitch(t);
           for (const t of this.humans()) { if (this.state === 'play' && inps[t.side]) this.handleUser(t, dt, inps[t.side]); }
           if (this.state !== 'play') break;
@@ -247,7 +329,7 @@
           this.simPlayers(dt, null);
           if (this.stateT > 3) {
             this.half = 2;
-            for (const t of this.teams) t.dir *= -1;
+            for (const t of this.teams) { t.dir *= -1; for (const p of t.players) p.stamina = Math.min(1, p.stamina + 0.25); } // devre arası dinlenme
             this.setupKickoff(1 - this.firstKick);
             this.state = 'intro'; this.stateT = 0;
             this.banner('2. YARI', 'Takımlar taraf değiştirdi ↔');
@@ -303,6 +385,7 @@
       if (this.offLine) s.ol = [d(this.offLine.x), d(this.offLine.px), d(this.offLine.py), d(this.offLine.t)];
       if (r && this.state === 'restart') s.r = [r.team.side, r.taker.gi, d(r.x), d(r.y), r.type];
       if (this.outbox.length) s.ev = this.outbox;
+      if (this.netTick % 60 === 0) s.sta = this.all.map((q) => Math.round(q.stamina * 100)); // kondisyonlar saniyede bir
       this.o.net.send(s);
       this.outbox = [];
     }
@@ -320,6 +403,7 @@
       this.offLine = s.ol ? { x: s.ol[0] / 10, px: s.ol[1] / 10, py: s.ol[2] / 10, t: s.ol[3] / 10 } : null;
       this.restart = s.r ? { team: this.teams[s.r[0]], taker: this.all[s.r[1]], x: s.r[2] / 10, y: s.r[3] / 10, type: s.r[4] } : null;
       this.ball.hands = !!s.b[4]; this.ownerSide = s.b[5];
+      if (s.sta) this.all.forEach((q, i) => { q.stamina = s.sta[i] / 100; });
       for (const ev of s.ev || []) this.playEvent(ev);
     }
 
@@ -535,9 +619,11 @@
     }
 
     userMove(p, inp, dt) {
-      const b = this.ball;
+      const b = this.ball, withBall = b.owner === p;
       const mx = inp.mx, my = inp.my, mag = Math.hypot(mx, my);
-      let spd = RUN * p.sm * (inp.sprint ? 1.35 : 1) * (b.owner === p ? 0.92 : 1);
+      const sprint = this.canSprint(p, inp.sprint && mag > 0.2, withBall, dt);
+      let spd = RUN * p.sm * (sprint ? 1.35 : 1) * (withBall ? (sprint ? 0.9 : 0.85) : 1) * this.fatigueMul(p);
+      this.fatigue(p, dt, sprint, withBall);
       if (p.stun > 0) spd *= 0.4;
       let dvx = mx * spd, dvy = my * spd;
       if (mag < 0.15 && b.target === p && !b.owner) {
@@ -807,7 +893,12 @@
         } else {
           // Pres: düşük = sadece kendi yarı sahamızda baskı, yüksek = her yerde iki kişiyle baskı
           if (!b.owner || press > 0 || inOwnHalf) t.chaser = best;
-          if (b.owner && (press === 2 || (press === 1 && inOwnHalf))) t.support = second;
+          if (b.owner) {
+            // Önü kesen savunmacı: top sürenin 7 m önüne (kendi kalemize doğru) en yakın oyuncu oraya koşar
+            const o = b.owner, g = this.ownGoal(t), gd = Math.hypot(g.x - o.x, g.y - o.y) || 1;
+            const ahead = { x: o.x + ((g.x - o.x) / gd) * 7, y: o.y + ((g.y - o.y) / gd) * 7 };
+            t.support = this.nearestOf(t, ahead, true, best) || second;
+          }
         }
       }
     }
@@ -848,7 +939,10 @@
       if (this.state === 'play') {
         if (b.target === p && !b.owner) { p.tx = b.x + b.vx * 0.25; p.ty = b.y + b.vy * 0.25; p.ws = RUN * p.sm * 1.15; }
         else if (t.chaser === p) { const lead = b.owner ? 0.2 : 0.35; p.tx = b.x + b.vx * lead; p.ty = b.y + b.vy * lead; p.ws = RUN * p.sm * (t.human ? 1.0 : [1.05, 1.2, 1.3][t.tac.press]); }
-        else if (t.support === p) { const g = this.ownGoal(t); p.tx = b.x + (g.x - b.x) * 0.25; p.ty = b.y + (g.y - b.y) * 0.25; p.ws = RUN * p.sm * 1.05; }
+        else if (t.support === p) { // top sürenin önüne geç, yolu kapat
+          const g = this.ownGoal(t), gd = Math.hypot(g.x - b.x, g.y - b.y) || 1, k = Math.min(6, gd * 0.5);
+          p.tx = b.x + b.vx * 0.3 + ((g.x - b.x) / gd) * k; p.ty = b.y + b.vy * 0.3 + ((g.y - b.y) / gd) * k; p.ws = RUN * p.sm * 1.2;
+        }
       }
       if (r && this.state === 'restart' && t !== r.team) {
         const md = r.type === 'throw' ? 3 : 8, d = Math.hypot(p.tx - r.x, p.ty - r.y);
@@ -940,7 +1034,7 @@
       this.pickChasers();
       const r = this.restart;
       for (const p of this.all) {
-        p.kickLock -= dt; p.tackleCD -= dt; p.stun -= dt; p.dash -= dt;
+        p.kickLock -= dt; p.tackleCD -= dt; p.stun -= dt; p.dash -= dt; p.sprintLock -= dt;
         p.anim += dt * Math.hypot(p.vx, p.vy);
         p.awareT -= dt;
         if (p.awareT <= 0) { p.awareT = rand(2, 4); p.aware = Math.random() < (p.team.human ? 0.75 : this.diff.aware); p.overshoot = rand(1, 3.5); }
@@ -959,6 +1053,14 @@
     steer(p, dt) {
       const dx = p.tx - p.x, dy = p.ty - p.y, d = Math.hypot(dx, dy);
       let ws = p.ws; if (p.stun > 0) ws *= 0.4;
+      // Bilgisayar oyuncuları da yorulur ve topla 3 sn'den uzun depar atamaz
+      if (!p.isGK && this.state === 'play') {
+        const withBall = this.ball.owner === p, jog = RUN * p.sm * 1.02;
+        const sprint = this.canSprint(p, ws > jog && d > 1, withBall, dt);
+        if (!sprint && ws > jog) ws = jog;
+        ws *= this.fatigueMul(p);
+        this.fatigue(p, dt, sprint, withBall);
+      }
       let dvx = 0, dvy = 0;
       if (d > 0.25) { const s = Math.min(ws, d * 2.5); dvx = (dx / d) * s; dvy = (dy / d) * s; }
       const k = Math.min(1, (p.isGK && p.diving > 0 ? 14 : 7) * dt);
@@ -977,10 +1079,13 @@
 
     separate() {
       const a = this.all, n = a.length, taker = this.restart && this.state === 'restart' ? this.restart.taker : null;
+      const owner = this.ball.owner;
       for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
         const p = a[i], q = a[j]; const dx = q.x - p.x, dy = q.y - p.y, d = Math.hypot(dx, dy);
-        if (d < 1.5 && d > 0.001) {
-          const push = (1.5 - d) * 0.25, ux = dx / d, uy = dy / d;
+        // Top sürene rakip savunmacı daha çok yaklaşabilir (yoksa müdahale mesafesine hiç giremiyordu)
+        const minD = owner && (p === owner || q === owner) && p.team !== q.team ? 0.9 : 1.5;
+        if (d < minD && d > 0.001) {
+          const push = (minD - d) * 0.25, ux = dx / d, uy = dy / d;
           if (p !== taker) { p.x -= ux * push; p.y -= uy * push; }
           if (q !== taker) { q.x += ux * push; q.y += uy * push; }
         }
@@ -1032,9 +1137,15 @@
         const owner = b.owner;
         for (const p of owner.team.opp.players) {
           if (this.isCtrl(p) || p.tackleCD > 0 || p.stun > 0) continue;
-          if (dist(p, owner) < (p.isGK ? 1.6 : 1.3)) {
-            p.tackleCD = (0.9 + Math.random() * 0.7) * [1.2, 1.0, 0.8][p.team.tac.press];
-            let pr = this.isCtrl(owner) ? this.diff.tackle : 0.3;
+          if (dist(p, owner) < (p.isGK ? 1.6 : 1.5)) {
+            p.tackleCD = (0.7 + Math.random() * 0.5) * [1.2, 1.0, 0.8][p.team.tac.press];
+            let pr = this.isCtrl(owner) ? this.diff.tackle : 0.33;
+            // Depar atan veya yorgun top sürücüden top almak daha kolay
+            if (Math.hypot(owner.vx, owner.vy) > RUN * 1.1) pr += 0.08;
+            if (owner.stamina < 0.4) pr += 0.08;
+            // Savunmacı top sürenin tam önündeyse (yolu kapatmışsa) topu kaybetmek çok daha olası
+            const ov = Math.hypot(owner.vx, owner.vy);
+            if (ov > 1 && ((p.x - owner.x) * owner.vx + (p.y - owner.y) * owner.vy) / ov > 0.5) pr += 0.25;
             if (p.team.human) pr *= 0.85;
             if (p.isGK) pr = 0.5;
             if (Math.random() < pr) { this.steal(owner, p); return; }
@@ -1330,6 +1441,12 @@
         ctx.strokeText(p.name, x, y);
         ctx.fillStyle = ctrl ? this.ringColor(p) : 'rgba(255,255,255,0.95)';
         ctx.fillText(p.name, x, y);
+        if (ctrl && !p.isGK) { // kondisyon barı
+          const w = 34, h = 4, bx = x - w / 2, by = y + fs + 4, st = p.stamina;
+          ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(bx - 1, by - 1, w + 2, h + 2);
+          ctx.fillStyle = p.sprintLock > 0 ? '#ef4444' : st > 0.6 ? '#4ade80' : st > 0.3 ? '#facc15' : '#ef4444';
+          ctx.fillRect(bx, by, w * st, h);
+        }
       }
     }
 

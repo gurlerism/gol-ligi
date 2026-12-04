@@ -78,6 +78,18 @@ Her futbolcunun forma numarası üstünde, ismi altında yazar. Spiker de olayla
 ### 🏃 Koşma
 **KOŞ** basılıyken oyuncu daha hızlı gider. Top ayağındayken biraz daha yavaş koşar, gerçek futboldaki gibi.
 
+### 🔋 Yorulma (kondisyon)
+- Oyuncular **koştukça yorulur**. Kontrol ettiğin oyuncunun isminin altındaki çubuk kondisyonunu gösterir: 🟩 dinç · 🟨 yorgun · 🟥 çok yorgun.
+- Yorgun oyuncu daha yavaş koşar ve topu daha kolay kaptırır. Durunca veya yavaş koşunca kondisyon geri gelir; devre arasında da dinlenirler.
+- **Topla en fazla 3 saniye hızlı koşabilirsin.** Sonra oyuncu 1,5 saniye depar atamaz (çubuk kırmızı yanar). Tek başına tüm sahayı geçmek yerine **pas ver!**
+- Maç ilerledikçe herkes yorulur; bu yüzden oyuncu değişikliği önemlidir.
+
+### 🔄 Oyuncu değişikliği
+- Maç Ayarları'nda **Oyuncu Değişikliği Hakkı** seç: 3, 5 (varsayılan) veya kapalı.
+- Maç sırasında **❚❚ → 🔄 Oyuncu Değişikliği**: önce sahadan çıkacak oyuncuya, sonra girecek yedeğe dokun, **Değiştir**'e bas.
+- Her takımın 7 yedeği var (1 kaleci, 2 defans, 2 orta saha, 2 forvet). Kaleci sadece yedek kaleciyle değişir; oyundan çıkan oyuncu geri giremez.
+- Bilgisayar takımı da 55. dakikadan sonra yorulan oyuncularını değiştirir.
+
 ## 5. Kurallar ve duran toplar
 
 | Durum | Ne olur? | Sen ne yaparsın? |

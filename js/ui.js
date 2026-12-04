@@ -10,7 +10,7 @@
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} },
     del(k) { try { localStorage.removeItem(k); } catch (e) {} },
   };
-  const prefs = Object.assign({ difficulty: 'normal', minutes: 4, double: false }, S.get('gol_prefs', {}));
+  const prefs = Object.assign({ difficulty: 'normal', minutes: 4, double: false, subs: 5 }, S.get('gol_prefs', {}));
   const savePrefs = () => S.set('gol_prefs', prefs);
 
   let match = null, lastCfg = null;
@@ -207,20 +207,22 @@
         ${seg('difficulty', [['easy', '😊 Kolay'], ['normal', '😎 Orta'], ['hard', '🔥 Zor']], prefs.difficulty)}
         <label class="lbl">Maç Süresi</label>
         ${seg('minutes', [[2, '2 dk'], [4, '4 dk'], [6, '6 dk']], prefs.minutes)}
+        <label class="lbl">🔄 Oyuncu Değişikliği Hakkı</label>
+        ${seg('subs', [[3, '3 değişiklik'], [5, '5 değişiklik'], [0, 'Değişiklik yok']], prefs.subs)}
         ${mode === 'season' ? `<label class="lbl">Sezon Uzunluğu</label>${seg('double', [['false', `Kısa · ${lg.teams.length - 1} hafta`], ['true', `Tam · ${(lg.teams.length - 1) * 2} hafta`]], prefs.double)}` : ''}
         <button class="btn primary huge" data-act="go">${mode === 'quick' ? '⚽ MAÇA BAŞLA' : mode === 'online' ? '🌐 ODA KUR' : '🏆 SEZONU BAŞLAT'}</button>
       </div>`, true);
       bind({
         back: () => teamSelect(mode, lg, sel),
         coach: () => coachScreen(sel.mine, () => settings(mode, lg, sel)),
-        seg: (d) => { prefs[d.name] = d.name === 'minutes' ? +d.v : d.name === 'double' ? d.v === 'true' : d.v; savePrefs(); draw(); },
+        seg: (d) => { prefs[d.name] = d.name === 'minutes' || d.name === 'subs' ? +d.v : d.name === 'double' ? d.v === 'true' : d.v; savePrefs(); draw(); },
         go: () => {
           if (mode === 'quick') {
             const cfg = { mode, home: sel.mine, away: sel.opp, userSide: 0, difficulty: prefs.difficulty, minutes: prefs.minutes, lg, sel };
             cfg.onEnd = (res) => resultScreen(res, cfg);
             startMatch(cfg);
           } else if (mode === 'online') {
-            hostRoom({ league: lg.id, home: sel.mine.id, away: sel.opp.id, difficulty: prefs.difficulty, minutes: prefs.minutes });
+            hostRoom({ league: lg.id, home: sel.mine.id, away: sel.opp.id, difficulty: prefs.difficulty, minutes: prefs.minutes, subs: prefs.subs });
           } else {
             S.set('gol_season', newSeason(lg, sel.mine.id, prefs.difficulty, prefs.minutes, prefs.double));
             seasonHub();
@@ -283,7 +285,7 @@
     $('#p-resume').textContent = online ? '▶ Oyuna Dön' : '▶ Devam Et';
     const opts = {
       canvas: $('#cv'), home: cfg.home, away: cfg.away, localSide: cfg.userSide,
-      difficulty: cfg.difficulty, minutes: cfg.minutes, audio: GOL.Audio, input: GOL.Input, hud,
+      difficulty: cfg.difficulty, minutes: cfg.minutes, subs: cfg.subs == null ? prefs.subs : cfg.subs, audio: GOL.Audio, input: GOL.Input, hud,
       onEnd: (res) => { leaveMatch(); cfg.onEnd(res); },
     };
     // Taktikler: senin taktiğin + bilgisayarın seçtiği rakip taktiği
@@ -298,6 +300,7 @@
         const ri = GOL.RemoteInput(); opts.remoteInput = ri;
         GOL.Net.on('i', (m) => ri.feed(m));
         GOL.Net.on('tac', (m) => match && match.setTactic(1, m.tac));
+        GOL.Net.on('sub', (m) => match && match.substitute(1, m.i, m.b));
       } else GOL.Net.on('s', (m) => match && match.applySnap(m));
     }
     match = new GOL.Match(opts);
@@ -318,10 +321,37 @@
     });
   }
   $('#p-tactics').addEventListener('click', openTacticsInGame);
+
+  // ---------------- Oyuncu değişikliği ekranı ----------------
+  const ROLE_TR = { GK: 'KL', DEF: 'DF', MID: 'OS', FWD: 'FV' };
+  const stBar = (v) => `<span class="stb"><i style="width:${Math.round(v * 100)}%;background:${v > 0.6 ? '#4ade80' : v > 0.3 ? '#facc15' : '#ef4444'}"></i></span>`;
+  let subSel = { i: null, b: null };
+  function drawSubs() {
+    if (!match) return;
+    const t = match.teams[match.localSide], box = $('#subs-box');
+    if (t.subsMax === 0) { box.innerHTML = '<p class="hint">Bu maçta oyuncu değişikliği kapalı (Maç Ayarları → Oyuncu Değişikliği Hakkı).</p>'; return; }
+    const okPair = subSel.i != null && subSel.b != null && match.canSub(match.localSide, subSel.i, subSel.b);
+    box.innerHTML = `
+      <p class="subs-left">Kalan değişiklik hakkı: <b>${t.subsLeft} / ${t.subsMax}</b></p>
+      <p class="hint">1) Sahadan çıkacak oyuncuyu seç &nbsp; 2) Girecek yedeği seç &nbsp; 3) Değiştir. Çubuk oyuncunun kondisyonunu gösterir.</p>
+      <div class="subs-grid">
+        <div><label class="lbl">Sahada</label>${t.players.map((p) => `<button class="sub-row ${subSel.i === p.i ? 'sel' : ''}" data-si="${p.i}"><b>${p.num}</b><span class="nm">${esc(p.name)}</span><em>${ROLE_TR[p.isGK ? 'GK' : p.role]}</em>${p.isGK ? '' : stBar(p.stamina)}</button>`).join('')}</div>
+        <div><label class="lbl">Yedekler</label>${t.bench.map((bn, bi) => `<button class="sub-row ${subSel.b === bi ? 'sel' : ''} ${bn.used || bn.out ? 'dim' : ''}" data-sb="${bi}" ${bn.used || bn.out ? 'disabled' : ''}><b>${bn.num}</b><span class="nm">${esc(bn.name)}</span><em>${ROLE_TR[bn.role] || ''}</em>${bn.out ? '<small>çıktı</small>' : bn.used ? '<small>oyunda</small>' : ''}</button>`).join('')}</div>
+      </div>
+      <p class="sub-msg">${subSel.i != null && subSel.b != null && !okPair ? (t.subsLeft <= 0 ? 'Değişiklik hakkın bitti.' : 'Kaleci sadece yedek kaleciyle değiştirilebilir.') : ''}</p>
+      <button class="btn primary" id="sub-do" ${okPair ? '' : 'disabled'}>🔄 Değiştir</button>`;
+    box.querySelectorAll('[data-si]').forEach((el) => el.addEventListener('click', () => { subSel.i = +el.dataset.si; drawSubs(); }));
+    box.querySelectorAll('[data-sb]').forEach((el) => el.addEventListener('click', () => { subSel.b = +el.dataset.sb; drawSubs(); }));
+    const doBtn = $('#sub-do');
+    if (doBtn) doBtn.addEventListener('click', () => { if (match.userSub(subSel.i, subSel.b)) { subSel = { i: null, b: null }; drawSubs(); } });
+  }
+  $('#p-subs').addEventListener('click', () => { subSel = { i: null, b: null }; $('#subsov').hidden = false; drawSubs(); });
+  $('#subs-close').addEventListener('click', () => { $('#subsov').hidden = true; });
   $('#tactics-close').addEventListener('click', () => { $('#tactics').hidden = true; });
 
   function leaveMatch() {
-    GOL.Net.off('i'); GOL.Net.off('s'); GOL.Net.off('tac');
+    GOL.Net.off('i'); GOL.Net.off('s'); GOL.Net.off('tac'); GOL.Net.off('sub');
+    $('#subsov').hidden = true;
     $('#tactics').hidden = true;
     if (match) { match.destroy(); match = null; }
     GOL.Audio.stopCrowd(); GOL.Input.setActive(false);
@@ -465,7 +495,7 @@
     if (role === 'host') GOL.Net.send({ t: 'start', setup });
     const cfg = {
       mode: 'online', role, setup, home: teamById(lg, setup.home), away: teamById(lg, setup.away),
-      userSide: role === 'host' ? 0 : 1, difficulty: setup.difficulty, minutes: setup.minutes,
+      userSide: role === 'host' ? 0 : 1, difficulty: setup.difficulty, minutes: setup.minutes, subs: setup.subs == null ? 5 : setup.subs,
     };
     cfg.onEnd = (res) => resultScreen(res, cfg);
     if (match) leaveMatch();

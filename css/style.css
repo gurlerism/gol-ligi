@@ -218,7 +218,7 @@ kbd { background: #fff; color: #111; border-radius: 6px; padding: 1px 6px; font-
 .pd.GK b { background: #22c55e; } .pd.DEF b { background: #2563eb; } .pd.MID b { background: #f59e0b; color: #111; } .pd.FWD b { background: #e11d48; }
 #tactics { position: absolute; inset: 0; z-index: 12; background: rgba(5, 12, 24, 0.88); backdrop-filter: blur(4px); overflow-y: auto; padding: calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) 20px calc(14px + var(--safe-l)); }
 .tac-panel { max-width: 1000px; margin: 0 auto; }
-.tac-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.tac-top { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; padding-right: 110px; }
 .tac-top h2 { margin: 0; }
 .tac-top .btn { width: auto; }
 
@@ -238,6 +238,23 @@ body.has-fs:not(.in-game) .menu { padding-top: 56px; }
 #fs-hint p, #fs-hint li { line-height: 1.5; font-size: 15px; }
 #fs-hint ol { padding-left: 20px; margin: 10px 0 18px; display: grid; gap: 6px; }
 .ios-share { display: inline-block; border: 1.5px solid #8ab4ff; color: #8ab4ff; border-radius: 6px; padding: 0 5px; font-size: 13px; }
+
+/* ---------- Oyuncu değişikliği ---------- */
+#subsov { position: absolute; inset: 0; z-index: 12; background: rgba(5, 12, 24, 0.9); backdrop-filter: blur(4px); overflow-y: auto; padding: calc(10px + var(--safe-t)) calc(14px + var(--safe-r)) 20px calc(14px + var(--safe-l)); }
+.subs-left { font-size: 16px; margin: 4px 0; }
+.subs-left b { color: var(--lime); }
+.subs-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.sub-row { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 5px; border-radius: 10px; background: var(--card); border: 2px solid transparent; text-align: left; font-size: 14px; }
+.sub-row b { width: 28px; height: 28px; flex: none; border-radius: 50%; display: grid; place-items: center; background: rgba(255, 255, 255, 0.12); font-size: 12px; }
+.sub-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
+.sub-row em { font-style: normal; font-size: 11px; font-weight: 900; color: var(--muted); }
+.sub-row small { font-size: 11px; color: var(--muted); }
+.sub-row.sel { border-color: var(--lime); background: rgba(198, 255, 61, 0.12); }
+.sub-row.dim { opacity: 0.45; }
+.stb { width: 46px; height: 6px; flex: none; border-radius: 3px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.stb i { display: block; height: 100%; }
+.sub-msg { color: var(--yellow); font-weight: 700; min-height: 20px; margin: 6px 0; }
+#sub-do { max-width: 320px; }
 
 /* ---------- Online ---------- */
 .online .btn.big { margin-bottom: 16px; }
